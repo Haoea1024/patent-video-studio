@@ -55,4 +55,8 @@ class Contracts(unittest.TestCase):
     def test_closing_title_cannot_silently_change_patent(self):
         d=self.sample();d['closing_lines']=['另一个项目名称']
         with self.assertRaises(ValueError):p.validate(d)
+    def test_tagline_optional_and_long_college_contact_allowed(self):
+        d=self.sample();d.pop('tagline',None)
+        d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','phone':'0592-2186896','source_id':'handbook'}
+        p.validate(d)
 if __name__=='__main__':unittest.main()

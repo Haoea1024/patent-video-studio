@@ -7,14 +7,14 @@
 | 字段 | 含义 |
 |---|---|
 | schema_version | 固定 1 |
-| title | 完整项目名称，最多 45 字，结尾最多三行 |
+| title | 完整项目/专利名称，最多 45 字；固定显示在每页及封面顶部“机构 · 专利类型”下一行，结尾卡片最多三行 |
 | closing_lines | 可选，完整项目名按语义分成 1–3 行，每行最多 18 字；拼接必须等于 title，避免自动换行拆开词语 |
 | project_number | 用户资料中的项目编号；没有则用自定工作编号，不能伪造官方编号 |
-| tagline | 顶部领域短标语，最多 26 字 |
+| tagline | 可选，领域短标语（最多 26 字，仅作元数据保留；顶部下一行已固定显示 `title`） |
 | audience | 具体企业群体，最多 40 字 |
-| identity | institution、patent_type、patent_number、source_id |
+| identity | institution、patent_type、patent_number、source_id（底部不显示专利号和进度条；结尾 CTA 卡片保留专利号） |
 | maturity | label 与 source_id，缺失则 label 写“成熟度待核实”，source 指向已检查但未记载成熟度的资料 |
-| contact | 可选；label、source_id 必填，phone/email 可省略。删除整个对象则不显示具体联系方式 |
+| contact | 可选；label（最多 40 字，填专利所属学院而非“转化办”）、source_id 必填，phone 按 [学院电话对照表](CONTACTS.md) 或原资料填写；**画面仅展示学院与电话，不展示邮箱**。删除整个对象则不显示具体联系方式 |
 | sources | id、title、location、locator；PDF 用绝对或可解释的项目相对路径与页码，网页用原始 URL 和段落 |
 | facts | id、claim、source_id、locator；不要把未核实推测放成事实 |
 | voice | name 默认 zh-CN-YunxiNeural，rate 默认 -3%；语音缓存会据此刷新 |
@@ -59,7 +59,7 @@
 | separation | mode 为 oil_pass 或 water_pass；labels/footer 可选 | 青色水、琥珀色油；mode 决定哪种液体在下方，先核对原理 |
 | material | labels 最多 2 项 | 激光加工铜片与表面结构；不能当成任意材料工艺 |
 | image | path | 合法来源/实际生成的图片，轻缓缩放，包含完整主体、不裁掉说明 |
-| cta | footer 可选 | 自动读取名称、专利号、成熟度、联系方式 |
+| cta | footer 可选 | 自动读取名称、专利号（卡片内保留）、成熟度、所属学院与联系电话（不显示邮箱） |
 | mri | mode 必填 | acquisition/training/iteration/reconstruction/application，磁共振数据与重建专用动画；仅中间三种计入机制演示 |
 | custom | key、motion_region必填；顶层animation_script必填 | 项目自定义技术过程；共享字幕与导出。接口、坐标和示例见ANIMATION |
 

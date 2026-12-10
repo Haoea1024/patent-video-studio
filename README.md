@@ -191,6 +191,7 @@ python scripts/pipeline.py render "../my-patent/project.json" --out "../my-paten
 | 让技术过程动起来、扩展未覆盖机制 | [ANIMATION](references/ANIMATION.md) |
 | 接入其他语音服务 | [AUDIO](references/AUDIO.md) |
 | 制作独立封面 | [COVER](references/COVER.md) |
+| 查阅厦大各学院成果转化办公电话 | [CONTACTS](references/CONTACTS.md) |
 | 检查效果与常见错误 | [QA](references/QA.md) |
 
 ## 开发与打包

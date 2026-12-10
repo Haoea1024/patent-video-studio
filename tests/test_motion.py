@@ -46,5 +46,31 @@ class Motion(unittest.TestCase):
             p.motion_review(page,d,tl,out)
             page.evaluate('window.drawPatentCustom=(v,t)=>{panel(120,460,470,400)}')
             with self.assertRaisesRegex(ValueError,'Static mechanism'):p.motion_review(page,d,tl,out)
+    def test_header_title_no_footer_and_cta_phone_only(self):
+        import base64, io, numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);d,tl,page=self.prepare('mesh',out)
+            self.assertEqual(page.evaluate('audit()'),[])
+            self.assertEqual(page.evaluate('headerTitleLines()'),[d['title']])
+            # Verify bottom area (where patent number & progress bar used to be) matches pure background.
+            draw_b64=page.evaluate('()=>{draw(3);return c.toDataURL("image/png").split(",")[1]}')
+            bg_b64=page.evaluate('()=>{g.setTransform(1.5,0,0,1.5,0,0);bg(3);return c.toDataURL("image/png").split(",")[1]}')
+            a_draw=np.asarray(Image.open(io.BytesIO(base64.b64decode(draw_b64))).convert('RGB').crop((0,1725,1080,1860)),dtype=int)
+            a_bg=np.asarray(Image.open(io.BytesIO(base64.b64decode(bg_b64))).convert('RGB').crop((0,1725,1080,1860)),dtype=int)
+            self.assertLessEqual(int(np.max(np.abs(a_draw-a_bg))),6)
+            # Verify CTA ignores email even if present in legacy configs and handles long titles & college names.
+            d['title']='一种面向极端复杂工业工况的高精度多物理场耦合智能在线监测与自适应调控方法研究'
+            d['closing_lines']=['一种面向极端复杂工业工况的高精度','多物理场耦合智能在线监测与','自适应调控方法研究']
+            d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','phone':'0592-2186896','email':'ignored@xmu.edu.cn','source_id':'handbook'}
+            p.validate(d);p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
+            page.goto((out/'index.html').as_uri());page.evaluate('ready()')
+            self.assertEqual(page.evaluate('audit()'),[])
+            self.assertEqual(len(page.evaluate('headerTitleLines()')),2)
+            with_email=page.evaluate('()=>{draw(50);return c.toDataURL("image/png").split(",")[1]}')
+            d['contact'].pop('email');p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
+            page.goto((out/'index.html').as_uri());page.evaluate('ready()')
+            without_email=page.evaluate('()=>{draw(50);return c.toDataURL("image/png").split(",")[1]}')
+            self.assertEqual(with_email,without_email)
 
 if __name__=='__main__':unittest.main()

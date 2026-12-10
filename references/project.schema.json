@@ -88,7 +88,7 @@
         "label": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 22
+          "maxLength": 40
         },
         "phone": {
           "type": "string",
@@ -446,7 +446,6 @@
     "schema_version",
     "title",
     "project_number",
-    "tagline",
     "audience",
     "identity",
     "maturity",

@@ -255,7 +255,7 @@ def cover_assets(page,d,path,out):
            'hero_description':hero['visual'].get('demonstration',hero['headline']) if hero else 'Provided cover image',
            'evidence_ids':hero['evidence_ids'] if hero else [],'mode':'provided_image' if cv.get('image') else 'local_illustrated_layout'}
     write(out/'cover-brief.json',brief)
-    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n深蓝背景、暖白宋体大标题、琥珀重点、青色辅助，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。不把封面放进视频播放时间线。\n'
+    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n深蓝背景、暖白宋体大标题、琥珀重点、青色辅助，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。不把封面放进视频播放时间线。\n'
     (out/'cover-prompt.txt').write_text(prompt,encoding='utf-8')
     target=out/'cover.png'
     if cv.get('image'):

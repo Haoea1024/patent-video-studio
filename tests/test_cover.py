@@ -29,7 +29,9 @@ class Covers(unittest.TestCase):
                 report=p.read(out/'cover-check.json');fingerprints.append(report['image_sha256'])
                 self.assertTrue(report['passed']);self.assertFalse((out/'timeline.json').exists())
                 self.assertEqual(p.read(out/'cover-brief.json')['title'],d['title'])
-                self.assertIn(d['audience'],(out/'cover-prompt.txt').read_text(encoding='utf-8'))
+                prompt_text=(out/'cover-prompt.txt').read_text(encoding='utf-8')
+                self.assertIn(d['audience'],prompt_text)
+                self.assertIn(d['title'],prompt_text)
                 with Image.open(out/'cover-thumbnail.jpg') as im:self.assertEqual(im.size,(270,480))
         self.assertEqual(len(set(fingerprints)),4)
     def test_explicit_hero_and_time_change_cover(self):
