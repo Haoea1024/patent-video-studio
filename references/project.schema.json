@@ -90,10 +90,15 @@
           "minLength": 1,
           "maxLength": 40
         },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
         "phone": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 30
+          "maxLength": 40
         },
         "email": {
           "type": "string",

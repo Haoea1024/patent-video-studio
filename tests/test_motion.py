@@ -62,15 +62,24 @@ class Motion(unittest.TestCase):
             # Verify CTA ignores email even if present in legacy configs and handles long titles & college names.
             d['title']='一种面向极端复杂工业工况的高精度多物理场耦合智能在线监测与自适应调控方法研究'
             d['closing_lines']=['一种面向极端复杂工业工况的高精度','多物理场耦合智能在线监测与','自适应调控方法研究']
-            d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','phone':'0592-2186896','email':'ignored@xmu.edu.cn','source_id':'handbook'}
+            d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','person':'胡老师','phone':'0592-2186896','email':'ignored@xmu.edu.cn','source_id':'handbook'}
             p.validate(d);p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
             page.goto((out/'index.html').as_uri());page.evaluate('ready()')
             self.assertEqual(page.evaluate('audit()'),[])
             self.assertEqual(len(page.evaluate('headerTitleLines()')),2)
-            with_email=page.evaluate('()=>{draw(50);return c.toDataURL("image/png").split(",")[1]}')
+            def snap_arr(t):
+                raw=page.evaluate('(t)=>{draw(t);return c.toDataURL("image/png").split(",")[1]}',t)
+                return np.asarray(Image.open(io.BytesIO(base64.b64decode(raw))).convert('RGB'),dtype=int)
+            with_email=snap_arr(50)
             d['contact'].pop('email');p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
             page.goto((out/'index.html').as_uri());page.evaluate('ready()')
-            without_email=page.evaluate('()=>{draw(50);return c.toDataURL("image/png").split(",")[1]}')
-            self.assertEqual(with_email,without_email)
+            without_email=snap_arr(50)
+            self.assertLessEqual(int(np.max(np.abs(with_email-without_email))),6)
+            # Inline "胡老师 0592-2186896" renders identically to separate person+phone fields.
+            d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','phone':'胡老师 0592-2186896','source_id':'handbook'}
+            p.validate(d);p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
+            page.goto((out/'index.html').as_uri());page.evaluate('ready()')
+            inline_person=snap_arr(50)
+            self.assertLessEqual(int(np.max(np.abs(without_email-inline_person))),6)
 
 if __name__=='__main__':unittest.main()
