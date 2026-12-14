@@ -55,7 +55,7 @@ class Motion(unittest.TestCase):
             self.assertEqual(page.evaluate('headerTitleLines()'),[d['title']])
             # Verify bottom area (where patent number & progress bar used to be) matches pure background.
             draw_b64=page.evaluate('()=>{draw(3);return c.toDataURL("image/png").split(",")[1]}')
-            bg_b64=page.evaluate('()=>{g.setTransform(1.5,0,0,1.5,0,0);bg(3);return c.toDataURL("image/png").split(",")[1]}')
+            bg_b64=page.evaluate('()=>{g.setTransform(1.5,0,0,1.5,0,0);bg(3*(P.playback_speed??1.5));return c.toDataURL("image/png").split(",")[1]}')
             a_draw=np.asarray(Image.open(io.BytesIO(base64.b64decode(draw_b64))).convert('RGB').crop((0,1725,1080,1860)),dtype=int)
             a_bg=np.asarray(Image.open(io.BytesIO(base64.b64decode(bg_b64))).convert('RGB').crop((0,1725,1080,1860)),dtype=int)
             self.assertLessEqual(int(np.max(np.abs(a_draw-a_bg))),6)
@@ -81,5 +81,18 @@ class Motion(unittest.TestCase):
             page.goto((out/'index.html').as_uri());page.evaluate('ready()')
             inline_person=snap_arr(50)
             self.assertLessEqual(int(np.max(np.abs(without_email-inline_person))),6)
+    def test_playback_speed_scales_animation(self):
+        import base64, io, numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);d,tl,page=self.prepare('mesh',out)
+            # At 1.5x, mechanism state at t=2s equals 1.0x mechanism state at t=3s.
+            raw_15=page.evaluate('()=>{drawMechanismFrame(0,2);return c.toDataURL("image/png").split(",")[1]}')
+            d['playback_speed']=1.0;p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
+            page.goto((out/'index.html').as_uri());page.evaluate('ready()')
+            raw_10=page.evaluate('()=>{drawMechanismFrame(0,3);return c.toDataURL("image/png").split(",")[1]}')
+            a15=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_15))).convert('RGB'),dtype=int)
+            a10=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_10))).convert('RGB'),dtype=int)
+            self.assertLessEqual(int(np.max(np.abs(a15-a10))),6)
 
 if __name__=='__main__':unittest.main()

@@ -12,6 +12,8 @@ TYPES = {'flow','compare','sensor','thermal','separation','material','cards','im
 def is_demonstration(s):
     v=s['visual']
     return v['type'] in {'sensor','thermal','separation','material','custom'} or (v['type']=='mri' and v.get('mode') in {'training','iteration','reconstruction'})
+def playback_speed(d): return float(d.get('playback_speed',1.5))
+def cover_intro(d): return float(d.get('cover',{}).get('intro_seconds',1.0))
 def read(p): return json.loads(Path(p).read_text(encoding='utf-8-sig'))
 def write(p, data):
     p=Path(p);p.parent.mkdir(parents=True,exist_ok=True)
@@ -138,6 +140,7 @@ def extract(pdf,out,pages):
     print('Extracted text and requested pages:',out)
 async def tts_scene(s,d,out,external):
     voice=d.get('voice',{});name=s['id'];target=out/'audio'/name;target.mkdir(parents=True,exist_ok=True)
+    speed=playback_speed(d);delay=round(.3/speed,3)
     wav=target/'voice.wav';meta=target/'cache.json'
     if external:
         ext=read(external);item=ext['scenes'].get(name)
@@ -146,19 +149,20 @@ async def tts_scene(s,d,out,external):
         key=digest({'text':s['narration'],'file':hashlib.sha256(f.read_bytes()).hexdigest(),'words':item.get('words'),'captions':item.get('captions')})
         if not meta.exists() or read(meta).get('key')!=key or not wav.exists():run(['-i',f,'-ar','48000','-ac','1',wav])
         if item.get('words'):
-            caps=align(s['narration'],item['words']);quality='word'
+            caps=align(s['narration'],item['words'],delay=delay);quality='word'
         else:
             caps=item.get('captions',[])
             if clean(s['narration'])!=clean(''.join(c['text'] for c in caps)):raise ValueError('External captions do not match narration')
-            caps=[{**c,'start':c['start']+.3,'end':c['end']+.3,'words':[]} for c in caps];quality='phrase'
+            caps=[{**c,'start':c['start']+delay,'end':c['end']+delay,'words':[]} for c in caps];quality='phrase'
     else:
         import edge_tts
-        key=digest({'text':s['narration'],'voice':voice,'provider':'edge'})
+        rate=voice.get('rate','+45%')
+        key=digest({'text':s['narration'],'voice':{'name':voice.get('name','zh-CN-YunxiNeural'),'rate':rate},'provider':'edge'})
         if not meta.exists() or read(meta).get('key')!=key or not wav.exists():
             mp3=target/'voice.mp3';boundary=target/'words.jsonl'
             for attempt in range(3):
                 try:
-                    c=edge_tts.Communicate(s['narration'],voice.get('name','zh-CN-YunxiNeural'),rate=voice.get('rate','-3%'),boundary='WordBoundary')
+                    c=edge_tts.Communicate(s['narration'],voice.get('name','zh-CN-YunxiNeural'),rate=rate,boundary='WordBoundary')
                     await asyncio.wait_for(c.save(str(mp3),str(boundary)),timeout=90);break
                 except Exception:
                     if attempt==2:raise RuntimeError('Edge TTS unavailable after 3 attempts. Use external audio manifest; see references/AUDIO.md')
@@ -166,46 +170,52 @@ async def tts_scene(s,d,out,external):
             run(['-i',mp3,'-ar','48000','-ac','1',wav])
         events=[json.loads(l) for l in (target/'words.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()]
         words=[{'text':e['text'],'start':e['offset']/1e7,'end':(e['offset']+e['duration'])/1e7} for e in events if e.get('type')=='WordBoundary']
-        caps=align(s['narration'],words);quality='word'
+        caps=align(s['narration'],words,delay=delay);quality='word'
     dur=duration(wav);prev=0
     for cap in caps:
-        if cap['start']<prev-.02 or cap['end']<=cap['start'] or cap['end']>dur+.4:raise ValueError('Caption timing outside audio or overlaps')
+        if cap['start']<prev-.02 or cap['end']<=cap['start'] or cap['end']>dur+delay+.15:raise ValueError('Caption timing outside audio or overlaps')
         prev=cap['end']
     write(meta,{'key':key,'narration':s['narration'],'alignment':quality})
     return wav,dur,caps,quality
 def audio(d,path,out,external):
     out.mkdir(parents=True,exist_ok=True);scenes=[];start=0;files=[]
+    speed=playback_speed(d);intro=cover_intro(d);delay_ms=round(300/speed);min_sec=max(3,round(6/speed))
     for i,s in enumerate(d['scenes']):
         wav,dur,caps,quality=asyncio.run(tts_scene(s,d,out,external))
-        sec=max(6,math.ceil(dur+(.9 if i<len(d['scenes'])-1 else 2)))
-        for j,c in enumerate(caps):c['until']=caps[j+1]['start'] if j+1<len(caps) else sec-.3
+        pad=(.9 if i<len(d['scenes'])-1 else 2.0)/speed
+        sec=max(min_sec,math.ceil(dur+pad))
+        tail=round(.3/speed,2)
+        for j,c in enumerate(caps):c['until']=caps[j+1]['start'] if j+1<len(caps) else max(c['end'],sec-tail)
         timed=out/'audio'/s['id']/'timed.wav'
-        run(['-i',wav,'-af',f'adelay=300:all=1,apad,atrim=end_sample={sec*48000},asetpts=N/SR/TB',timed])
+        run(['-i',wav,'-af',f'adelay={delay_ms}:all=1,apad,atrim=end_sample={sec*48000},asetpts=N/SR/TB',timed])
         files.append(timed);scenes.append({**s,'start':start,'duration':sec,'captions':caps,'alignment':quality});start+=sec
         print(f'Audio {i+1}/{len(d["scenes"])} ready ({sec}s)',flush=True)
+    body_total=start;total=round(body_total+intro,3);intro_samples=round(intro*48000)
     # Concatenate PCM without shell quoting or ffmpeg concat path escaping.
     with wave.open(str(out/'raw-narration.wav'),'wb') as dst:
         dst.setnchannels(1);dst.setsampwidth(2);dst.setframerate(48000)
+        if intro_samples>0:dst.writeframes(b'\x00'*(intro_samples*2))
         for f in files:
             with wave.open(str(f)) as src:dst.writeframes(src.readframes(src.getnframes()))
     run(['-i',out/'raw-narration.wav','-af','loudnorm=I=-16:TP=-1.5:LRA=7','-ar','48000','-ac','1',out/'narration.wav'])
     music=d.get('music',{});mp=asset(music['path'],path) if music.get('path') else None
     if mp:
         if not mp.exists():raise ValueError('Music asset not found: '+str(mp))
-        run(['-stream_loop','-1','-i',mp,'-t',start,'-af',f'highpass=f=75,lowpass=f=8500,equalizer=f=2400:t=o:w=1.3:g=-3,loudnorm=I=-27:TP=-5:LRA=7,afade=t=in:st=0:d=0.8,afade=t=out:st={start-3.2}:d=3.2','-ar','48000','-ac','2',out/'music-bed.wav'])
+        run(['-stream_loop','-1','-i',mp,'-t',total,'-af',f'highpass=f=75,lowpass=f=8500,equalizer=f=2400:t=o:w=1.3:g=-3,loudnorm=I=-27:TP=-5:LRA=7,afade=t=in:st=0:d=0.8,afade=t=out:st={max(0,total-3.2)}:d=3.2','-ar','48000','-ac','2',out/'music-bed.wav'])
         run(['-i',out/'narration.wav','-i',out/'music-bed.wav','-filter_complex','[1:a][0:a]sidechaincompress=threshold=0.07:ratio=4:attack=15:release=650:makeup=1:knee=2.5:detection=rms[a]','-map','[a]','-ar','48000','-ac','2',out/'music-ducked.wav'])
         run(['-i',out/'narration.wav','-i',out/'music-ducked.wav','-filter_complex','[0:a]pan=stereo|c0=c0|c1=c0[v];[v][1:a]amix=inputs=2:duration=first:normalize=0,volume=-2.3dB,alimiter=limit=0.8414:attack=5:release=80:level=0:latency=1[a]','-map','[a]','-ar','48000',out/'mix.wav'])
     else:run(['-i',out/'narration.wav','-af','volume=-2.3dB','-ac','2','-ar','48000',out/'mix.wav'])
-    write(out/'timeline.json',{'project_hash':data_hash(d),'total':start,'scenes':scenes})
+    write(out/'timeline.json',{'project_hash':data_hash(d),'total':total,'body_total':body_total,'cover_intro_seconds':intro,'playback_speed':speed,'scenes':scenes})
     lines=[]
     def stamp(t):
         ms=round(t*1000);return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
     for s in scenes:
-        for c in s['captions']:lines.append(f'{len(lines)+1}\n{stamp(s["start"]+c["start"])} --> {stamp(s["start"]+c["until"])}\n{c["text"]}\n')
+        for c in s['captions']:lines.append(f'{len(lines)+1}\n{stamp(intro+s["start"]+c["start"])} --> {stamp(intro+s["start"]+c["until"])}\n{c["text"]}\n')
     (out/'captions.srt').write_text('\n'.join(lines),encoding='utf-8')
     (out/'narration.txt').write_text('\n\n'.join(s['narration'] for s in scenes),encoding='utf-8')
-    (out/'publish-notes.txt').write_text(music.get('credit','No background music.')+'\n\nCover is attached metadata only; select cover.png manually if platform ignores it.\n',encoding='utf-8')
-    print(f'Total: {start}s')
+    cover_note=f'Cover is shown for {intro:g}s at video start and also attached as MP4 metadata; cover.png is included for manual upload if needed.' if intro>0 else 'Cover is attached metadata only; select cover.png manually if platform ignores it.'
+    (out/'publish-notes.txt').write_text(music.get('credit','No background music.')+'\n\n'+cover_note+'\n',encoding='utf-8')
+    print(f'Total: {total}s (cover intro {intro:g}s + body {body_total}s, speed {speed:g}x)')
 def prepare_page(d,path,out,tl):
     import mimetypes
     images={}
@@ -255,7 +265,7 @@ def cover_assets(page,d,path,out):
            'hero_description':hero['visual'].get('demonstration',hero['headline']) if hero else 'Provided cover image',
            'evidence_ids':hero['evidence_ids'] if hero else [],'mode':'provided_image' if cv.get('image') else 'local_illustrated_layout'}
     write(out/'cover-brief.json',brief)
-    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n深蓝背景、暖白宋体大标题、琥珀重点、青色辅助，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。不把封面放进视频播放时间线。\n'
+    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n深蓝背景、暖白宋体大标题、琥珀重点、青色辅助，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。该封面将作为视频片头展示并同时保留独立PNG与元数据。\n'
     (out/'cover-prompt.txt').write_text(prompt,encoding='utf-8')
     target=out/'cover.png'
     if cv.get('image'):
@@ -291,9 +301,11 @@ def cover_only(d,path,out):
     print('Cover ready:',out/'cover.png','; inspect:',out/'cover-thumbnail.jpg')
 
 def render(d,path,out,preview_only=False):
+    import io
     from PIL import Image
     from playwright.sync_api import sync_playwright
     tl=checkpoint(d,out);prepare_page(d,path,out,tl)
+    intro=float(tl.get('cover_intro_seconds',cover_intro(d)));body_total=float(tl.get('body_total',tl['total']))
     with sync_playwright() as p:
         b=launch(p);page=b.new_page(viewport={'width':1080,'height':1920});errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
@@ -301,7 +313,7 @@ def render(d,path,out,preview_only=False):
         layout=page.evaluate('audit()');write(out/'layout-check.json',layout)
         if layout or errors:raise ValueError('Layout/JS checks failed: '+str(layout or errors))
         motion_review(page,d,tl,out)
-        times=[0]+[s['start']+s['duration']*.55 for s in tl['scenes']]+[tl['total']-1]
+        times=[0]+[s['start']+s['duration']*.55 for s in tl['scenes']]+[max(0,body_total-1)]
         cols=4;rows=math.ceil(len(times)/cols);sheet=Image.new('RGB',(cols*270,rows*480),'#050e14')
         for i,t in enumerate(times):
             raw=page.evaluate('(t)=>{draw(t);return c.toDataURL("image/png").split(",")[1]}',t)
@@ -311,15 +323,23 @@ def render(d,path,out,preview_only=False):
         cover_assets(page,d,path,out)
         if preview_only:b.close();print('Preview ready:',out/'storyboard.jpg');return
         if not d['review']['facts_checked'] or not d['review']['visual_meaning_checked']:raise ValueError('Review source facts and visual direction, then set review flags. Preview remains available.')
-        credit=d.get('music',{}).get('credit','');frames=round(tl['total']*24)
+        credit=d.get('music',{}).get('credit','')
+        intro_frames=round(intro*24);body_frames=round(body_total*24);total_frames=intro_frames+body_frames
+        cover_jpeg=b''
+        if intro_frames>0:
+            buf=io.BytesIO()
+            with Image.open(out/'cover.png') as cim:cim.convert('RGB').save(buf,format='JPEG',quality=97)
+            cover_jpeg=buf.getvalue()
         log=(out/'encode.log').open('wb');temp=out/'video.partial.mp4'
-        cmd=[ff(),'-hide_banner','-y','-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','pipe:0','-i',str(out/'mix.wav'),'-i',str(out/'cover.png'),'-map','0:v:0','-map','1:a:0','-map','2:v:0','-t',str(tl['total']),'-c:v:0','libx264','-preset:v:0','medium','-crf:v:0','18','-filter:v:0','scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p','-r:v:0','24','-color_range:v:0','tv','-colorspace:v:0','bt709','-c:a','aac','-b:a','192k','-c:v:1','png','-disposition:v:1','attached_pic','-metadata:s:v:1','title=Cover','-metadata','title='+d['title'],'-metadata','comment='+credit,'-movflags','+faststart',str(temp)]
+        cmd=[ff(),'-hide_banner','-y','-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','pipe:0','-i',str(out/'mix.wav'),'-i',str(out/'cover.png'),'-map','0:v:0','-map','1:a:0','-map','2:v:0','-t',str(total_frames/24),'-c:v:0','libx264','-preset:v:0','medium','-crf:v:0','18','-filter:v:0','scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p','-r:v:0','24','-color_range:v:0','tv','-colorspace:v:0','bt709','-c:a','aac','-b:a','192k','-c:v:1','png','-disposition:v:1','attached_pic','-metadata:s:v:1','title=Cover','-metadata','title='+d['title'],'-metadata','comment='+credit,'-movflags','+faststart',str(temp)]
         enc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=log);started=time.monotonic()
         try:
-            for frame in range(frames):
+            for _ in range(intro_frames):enc.stdin.write(cover_jpeg)
+            for frame in range(body_frames):
                 raw=page.evaluate('(t)=>{draw(t);return c.toDataURL("image/jpeg",.97).split(",")[1]}',frame/24)
                 enc.stdin.write(base64.b64decode(raw))
-                if frame%120==0:print(f'Render {frame}/{frames}, {time.monotonic()-started:.0f}s',flush=True)
+                done=intro_frames+frame
+                if done%120==0:print(f'Render {done}/{total_frames}, {time.monotonic()-started:.0f}s',flush=True)
             enc.stdin.close();code=enc.wait();log.close()
             if code or errors:raise RuntimeError(str(errors)+(out/'encode.log').read_text(errors='replace')[-2000:])
         except BaseException:
@@ -333,6 +353,8 @@ def check(d,path,out):
     if motion.get('project_hash')!=data_hash(d) or not motion.get('passed'):raise ValueError('Missing, stale or failed motion review; run preview/render with the current project')
     cover_report=read(out/'cover-check.json')
     if not cover_report.get('passed') or cover_report.get('project_hash')!=data_hash(d) or cover_report.get('image_sha256')!=hashlib.sha256((out/'cover.png').read_bytes()).hexdigest():raise ValueError('Missing, stale or changed cover; regenerate and review the current project cover')
+    intro=float(tl.get('cover_intro_seconds',0));body_total=float(tl.get('body_total',tl['total']))
+    expected_frames=round(intro*24)+round(body_total*24)
     decoded=run(['-i',video,'-map','0:v:0','-map','0:a:0','-f','null','-']).stderr.decode(errors='replace')
     (out/'decode-check.txt').write_text(decoded,encoding='utf-8')
     measurements=run(['-i',video,'-map','0:a:0','-af','loudnorm=I=-16:TP=-1.5:LRA=7:print_format=json','-f','null','-']).stderr.decode(errors='replace')
@@ -345,12 +367,14 @@ def check(d,path,out):
         vr=np.sqrt(np.mean(v[:n].reshape(-1,4800)**2,axis=1));mr=np.sqrt(np.mean(m[:n].reshape(-1,4800)**2,axis=1));a=vr>.04
         gap=round(float(np.median(20*np.log10((vr[a]+1e-9)/(mr[a]+1e-9)))),2)
     frame_counts=re.findall(r'frame=\s*(\d+)',decoded);actual=int(frame_counts[-1]) if frame_counts else None
-    report={'project_hash':data_hash(d),'duration_seconds':tl['total'],'frame_count':actual,'expected_frames':tl['total']*24,'size':'1080x1920','attached_cover':'attached pic' in decoded,'integrated_lufs':float(loud['input_i']),'true_peak_dbfs':float(loud['input_tp']),'music_below_voice_median_db':gap,'caption_alignment':sorted(set(s['alignment'] for s in tl['scenes'])),'decode_passed':True,'manual_review':'Inspect storyboard/cover and listen to video; automatic checks do not certify technical facts or pronunciation.'}
-    passed=actual==tl['total']*24 and report['attached_cover'] and -21<=report['integrated_lufs']<=-13 and report['true_peak_dbfs']<=-1 and (gap is None or gap>=14)
+    report={'project_hash':data_hash(d),'duration_seconds':tl['total'],'cover_intro_seconds':intro,'playback_speed':tl.get('playback_speed',playback_speed(d)),'frame_count':actual,'expected_frames':expected_frames,'size':'1080x1920','attached_cover':'attached pic' in decoded,'integrated_lufs':float(loud['input_i']),'true_peak_dbfs':float(loud['input_tp']),'music_below_voice_median_db':gap,'caption_alignment':sorted(set(s['alignment'] for s in tl['scenes'])),'decode_passed':True,'manual_review':'Inspect storyboard/cover and listen to video; automatic checks do not certify technical facts or pronunciation.'}
+    passed=actual==expected_frames and report['attached_cover'] and -21<=report['integrated_lufs']<=-13 and report['true_peak_dbfs']<=-1 and (gap is None or gap>=14)
     report['motion_passed']=motion['passed'];report['demonstration_share_of_body']=motion['duration_share']
     report['cover_passed']=cover_report['passed'];report['cover_mode']=cover_report['mode']
     report['passed']=passed;write(out/'validation.json',report)
-    for name,t in [('first',0),('last',tl['total']-1)]:run(['-ss',t,'-i',video,'-map','0:v:0','-frames:v','1',out/f'final-{name}.png'])
+    snaps=[('first',0),('last',max(0,tl['total']-1))]
+    if intro>0:snaps.append(('body-first',min(tl['total']-1,intro+.5)))
+    for name,t in snaps:run(['-ss',t,'-i',video,'-map','0:v:0','-frames:v','1',out/f'final-{name}.png'])
     if not passed:raise RuntimeError('AV checks failed. See validation.json')
     print(json.dumps(report,ensure_ascii=False,indent=2))
 def registry(path,patent,title,add=False):

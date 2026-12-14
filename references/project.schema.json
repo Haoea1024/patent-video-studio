@@ -270,6 +270,11 @@
           "type": "number",
           "minimum": 0,
           "maximum": 30
+        },
+        "intro_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
         }
       },
       "required": [
@@ -445,6 +450,11 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 300
+    },
+    "playback_speed": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2.0
     }
   },
   "required": [

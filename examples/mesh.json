@@ -61,7 +61,7 @@
   ],
   "voice": {
     "name": "zh-CN-YunxiNeural",
-    "rate": "-3%"
+    "rate": "+45%"
   },
   "music": {
     "path": "@skill/assets/Inspired.mp3",

@@ -17,12 +17,13 @@
 | contact | 可选；label（最多 40 字，填专利所属学院而非“转化办”）、source_id 必填，person（联系人称呼，如“王老师”）与 phone 按 [学院电话对照表](CONTACTS.md) 或原资料填写；**画面仅展示所属学院，并在下一行并排显示“X老师 + 电话”，不展示邮箱**。删除整个对象则不显示具体联系方式 |
 | sources | id、title、location、locator；PDF 用绝对或可解释的项目相对路径与页码，网页用原始 URL 和段落 |
 | facts | id、claim、source_id、locator；不要把未核实推测放成事实 |
-| voice | name 默认 zh-CN-YunxiNeural，rate 默认 -3%；语音缓存会据此刷新 |
-| music | path 与 credit；无配乐时用空对象，但正常请求应保留轻配乐 |
-| cover | headline 2–3行、visual镜头类型；可选image路径、scene_id指定主视觉镜头、time选取状态（0–30秒） |
+| voice | name 默认 zh-CN-YunxiNeural，rate 默认 +45%（约 1.5 倍速清晰语速）；语音缓存会据此刷新 |
+| music | path 与 credit；无配乐时用空对象，但正常请求应保留原速轻配乐 |
+| cover | headline 2–3行、visual镜头类型；可选image路径、scene_id指定主视觉镜头、time选取状态（0–30秒）、intro_seconds片头展示时长（默认 1.0 秒，设为 0 则不插入片头） |
 | scenes | 4–8 个镜头，最后必须 cta |
 | review | facts_checked、visual_meaning_checked；自己核实完成才设 true |
 | animation_script | 可选，项目专用Canvas动画JS路径；使用custom镜头时必填 |
+| playback_speed | 可选，整体动画与镜头留白节奏倍率（0.5–2.0，默认 1.5） |
 
 `patent_type` 只能是“发明专利 / 实用新型专利 / 外观设计专利 / 专利申请 / 技术成果”。没有号码时可写“编号待核实”，不能生成一个看起来真实的 CN 号。
 

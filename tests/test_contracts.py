@@ -59,4 +59,32 @@ class Contracts(unittest.TestCase):
         d=self.sample();d.pop('tagline',None)
         d['contact']={'label':'厦门大学智能制造学院（萨本栋微米纳米科学技术研究院）','person':'胡老师','phone':'0592-2186896','source_id':'handbook'}
         p.validate(d)
+    def test_cover_intro_and_playback_speed_defaults_and_overrides(self):
+        d=self.sample()
+        self.assertEqual(p.cover_intro(d),1.0)
+        self.assertEqual(p.playback_speed(d),1.5)
+        d['cover']['intro_seconds']=1.2;d['playback_speed']=1.25
+        p.validate(d)
+        self.assertEqual(p.cover_intro(d),1.2)
+        self.assertEqual(p.playback_speed(d),1.25)
+    def test_audio_cover_intro_silence_and_srt_offset(self):
+        import math, struct, wave
+        try:p.ff()
+        except Exception as exc:self.skipTest('FFmpeg unavailable: '+str(exc))
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);d=self.sample();d['music']={}
+            proj_dir=out/'proj';proj_dir.mkdir();proj_path=proj_dir/'project.json';p.write(proj_path,d)
+            wav_path=proj_dir/'tone.wav'
+            with wave.open(str(wav_path),'wb') as w:
+                w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000)
+                w.writeframes(b''.join(struct.pack('<h',int(12000*math.sin(2*math.pi*440*i/48000))) for i in range(48000*2)))
+            ext={'scenes':{s['id']:{'audio':'tone.wav','captions':[{'text':s['narration'],'start':0.0,'end':1.8}]} for s in d['scenes']}}
+            ext_path=proj_dir/'ext.json';p.write(ext_path,ext)
+            build_out=out/'build';p.audio(d,proj_path,build_out,str(ext_path))
+            tl_out=p.read(build_out/'timeline.json')
+            self.assertEqual(tl_out['cover_intro_seconds'],1.0)
+            self.assertEqual(tl_out['playback_speed'],1.5)
+            self.assertEqual(tl_out['total'],tl_out['body_total']+1.0)
+            self.assertEqual(tl_out['scenes'][0]['duration'],4)
+            self.assertIn('00:00:01,200 -->',(build_out/'captions.srt').read_text(encoding='utf-8'))
 if __name__=='__main__':unittest.main()
