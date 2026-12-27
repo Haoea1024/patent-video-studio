@@ -29,9 +29,9 @@ function dataDemo(t){
 }
 function tinyMatrix(x,y,w,t,mode){let n=7,sz=w/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){let z=mode===0?(.4+.5*Math.sin(i*.4+t)*Math.cos(j*.3)):mode===1?(rnd(i+j*7)>.8?1:.04):((j%3===Math.floor(t)%3)?1:.16);g.fillStyle=`rgba(${mode===1?'240,166,64':'92,194,201'},${cl(z,.08,.95)})`;g.fillRect(x+i*sz,y+j*sz,sz-2,sz-2)}}
 function modulesDemo(t){let nodes=[[160,484,'低秩约束'],[560,484,'稀疏约束'],[360,812,'数据校验']];let ang=t*1.25;g.strokeStyle='rgba(92,194,201,.3)';g.lineWidth=2;g.beginPath();g.ellipse(360,635,211,173,0,0,TAU);g.stroke();for(let i=0;i<9;i++){let a=ang+i*TAU/9;glowDot(360+211*Math.cos(a),635+173*Math.sin(a),3)}
- nodes.forEach(([x,y,s],i)=>{panel(x-81,y-72,162,146,TE,'#091c27');tinyMatrix(x-43,y-53,86,t,i);text(s,x,y+50,25,IV)});
+ nodes.forEach(([x,y,s],i)=>{panel(x-81,y-72,162,146,TE,IS_DARK?'#091c27':'rgba(255,255,255,.94)');tinyMatrix(x-43,y-53,86,t,i);text(s,x,y+50,25,IV)});
  let prog=sm(t,1.6,8.5);phantom(276,548,168,prog);text('迭代重建',360,745,25,AM);
- alpha(sm(t,6.8,7.4),()=>{panel(134,904,452,60,AM,'#14252b');for(let i=0;i<16;i++){let u=(t*.6+i/16)%1;alpha(1-u,()=>glowDot(156+u*150,934+(rnd(i)-.5)*32,2,TE))}text('末轮去噪',451,934,27,AM)});
+ alpha(sm(t,6.8,7.4),()=>{panel(134,904,452,60,AM,IS_DARK?'#14252b':'rgba(255,255,255,.94)');for(let i=0;i<16;i++){let u=(t*.6+i/16)%1;alpha(1-u,()=>glowDot(156+u*150,934+(rnd(i)-.5)*32,2,TE))}text('末轮去噪',451,934,27,AM)});
  note('合成体模与模块作用示意 · 非实测效果')
 }
 function rebuildDemo(t){let p=sm(t,1,8.2);kspace(83,421,225,179,t,cl(t/2.5));text('采集数据',195,643,24,TE);network(520,506,173,150,t);text('已训练网络',519,643,24,AM);travel(330,506,414,506,t,4);travel(520,681,447,736,t,5);

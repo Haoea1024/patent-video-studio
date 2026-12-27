@@ -24,6 +24,7 @@
 | review | facts_checked、visual_meaning_checked；自己核实完成才设 true |
 | animation_script | 可选，项目专用Canvas动画JS路径；使用custom镜头时必填 |
 | playback_speed | 可选，整体动画与镜头留白节奏倍率（0.5–2.0，默认 1.5） |
+| theme | 可选，画面背景主题（`"light"` 默认清亮科研白底，或 `"dark"` 经典深蓝底） |
 
 `patent_type` 只能是“发明专利 / 实用新型专利 / 外观设计专利 / 专利申请 / 技术成果”。没有号码时可写“编号待核实”，不能生成一个看起来真实的 CN 号。
 

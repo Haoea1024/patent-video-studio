@@ -238,7 +238,8 @@ def motion_review(page,d,tl,out):
     body_duration=sum(s['duration'] for s in tl['scenes'] if s['visual']['type']!='cta')
     share=sum(s['duration'] for _,s in shots)/body_duration
     if share<.35:raise ValueError('Mechanism demonstrations must occupy at least 35% of non-CTA runtime; current %.1f%%'%(share*100))
-    sheet=Image.new('RGB',(900,340*len(shots)),'#07131b');reports=[]
+    is_dark=d.get('theme')=='dark'
+    sheet=Image.new('RGB',(900,340*len(shots)),'#07131b' if is_dark else '#eef4fb');reports=[]
     for row,(i,s) in enumerate(shots):
         frames=[];region=s['visual'].get('motion_region',[55,380,610,605]);x,y,w,h=region
         for col,fraction in enumerate([.18,.51,.84]):
@@ -248,7 +249,7 @@ def motion_review(page,d,tl,out):
             roi=im.crop(tuple(round(v*1.5) for v in [x,y,x+w,y+h])).resize((200,200))
             frames.append(np.asarray(roi,dtype=float))
             tile=im.crop((60,555,1020,1480));tile.thumbnail((290,292));sheet.paste(tile,(col*300+(300-tile.width)//2,row*340+36))
-            ImageDraw.Draw(sheet).text((col*300+12,row*340+10),f'{s["id"]} +{t:.1f}s',fill='white')
+            ImageDraw.Draw(sheet).text((col*300+12,row*340+10),f'{s["id"]} +{t:.1f}s',fill='white' if is_dark else '#0c2440')
         changes=[float(np.mean(np.max(np.abs(a-b),axis=2)>12)) for a,b in zip(frames,frames[1:])]
         reports.append({'scene':s['id'],'region':region,'changed_pixel_fractions':changes,'passed':max(changes)>=.003,'demonstration':s['visual']['demonstration']})
     sheet.save(out/'motion-storyboard.jpg',quality=95)
@@ -265,13 +266,15 @@ def cover_assets(page,d,path,out):
            'hero_description':hero['visual'].get('demonstration',hero['headline']) if hero else 'Provided cover image',
            'evidence_ids':hero['evidence_ids'] if hero else [],'mode':'provided_image' if cv.get('image') else 'local_illustrated_layout'}
     write(out/'cover-brief.json',brief)
-    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n深蓝背景、暖白宋体大标题、琥珀重点、青色辅助，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。该封面将作为视频片头展示并同时保留独立PNG与元数据。\n'
+    bg_desc='深蓝背景、暖白宋体大标题、琥珀重点、青色辅助' if d.get('theme')=='dark' else '清亮白底/淡云蓝科技背景、深墨蓝宋体大标题、暖琥珀重点、深青辅助'
+    pad_color='0x050e14' if d.get('theme')=='dark' else '0xf4f8fc'
+    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n'+bg_desc+'，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。该封面将作为视频片头展示并同时保留独立PNG与元数据。\n'
     (out/'cover-prompt.txt').write_text(prompt,encoding='utf-8')
     target=out/'cover.png'
     if cv.get('image'):
         source=asset(cv['image'],path)
         temp=out/'cover.rendering.png'
-        run(['-i',source,'-vf','scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x050e14','-frames:v','1',temp]);temp.replace(target)
+        run(['-i',source,'-vf',f'scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color={pad_color}','-frames:v','1',temp]);temp.replace(target)
     else:
         raw=page.evaluate('()=>{drawCover();return c.toDataURL("image/png").split(",")[1]}')
         target.write_bytes(base64.b64decode(raw))

@@ -94,5 +94,18 @@ class Motion(unittest.TestCase):
             a15=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_15))).convert('RGB'),dtype=int)
             a10=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_10))).convert('RGB'),dtype=int)
             self.assertLessEqual(int(np.max(np.abs(a15-a10))),6)
+    def test_light_theme_default_and_dark_theme_override(self):
+        import base64, io, numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);d,tl,page=self.prepare('mesh',out)
+            raw_light=page.evaluate('()=>{draw(3);return c.toDataURL("image/png").split(",")[1]}')
+            arr_light=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_light))).convert('RGB'),dtype=float)
+            self.assertGreater(float(arr_light[:100,:100].mean()),220)
+            d['theme']='dark';p.validate(d);p.prepare_page(d,ROOT/'examples/mesh.json',out,tl)
+            page.goto((out/'index.html').as_uri());page.evaluate('ready()')
+            raw_dark=page.evaluate('()=>{draw(3);return c.toDataURL("image/png").split(",")[1]}')
+            arr_dark=np.asarray(Image.open(io.BytesIO(base64.b64decode(raw_dark))).convert('RGB'),dtype=float)
+            self.assertLess(float(arr_dark[:100,:100].mean()),50)
 
 if __name__=='__main__':unittest.main()

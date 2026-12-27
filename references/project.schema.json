@@ -455,6 +455,12 @@
       "type": "number",
       "minimum": 0.5,
       "maximum": 2.0
+    },
+    "theme": {
+      "enum": [
+        "light",
+        "dark"
+      ]
     }
   },
   "required": [
