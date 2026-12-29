@@ -266,9 +266,9 @@ def cover_assets(page,d,path,out):
            'hero_description':hero['visual'].get('demonstration',hero['headline']) if hero else 'Provided cover image',
            'evidence_ids':hero['evidence_ids'] if hero else [],'mode':'provided_image' if cv.get('image') else 'local_illustrated_layout'}
     write(out/'cover-brief.json',brief)
-    bg_desc='深蓝背景、暖白宋体大标题、琥珀重点、青色辅助' if d.get('theme')=='dark' else '清亮白底/淡云蓝科技背景、深墨蓝宋体大标题、暖琥珀重点、深青辅助'
+    bg_desc='深蓝背景、暖白宋体大标题、琥珀重点、青色辅助' if d.get('theme')=='dark' else '清亮白底/淡云蓝科技背景、深墨蓝宋体大标题、厦大蓝（#003D79/#004A8F）重点与底栏、深青辅助（物理对象保留自然固有色）'
     pad_color='0x050e14' if d.get('theme')=='dark' else '0xf4f8fc'
-    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行直接写专利名称：'+d['title']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n'+bg_desc+'，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。该封面将作为视频片头展示并同时保留独立PNG与元数据。\n'
+    prompt='制作1080×1920竖版专利视频独立封面，面向'+d['audience']+'。\n顶部准确写：'+d['identity']['institution']+' · '+d['identity']['patent_type']+'，下一行放大显示完整专利名称：'+d['title']+'，并在其下方写明专利号：'+d['identity']['patent_number']+'。\n主标题逐行写：'+' / '.join(cv['headline'])+'。\n主视觉依据：'+str(brief['hero_description'])+'。\n'+bg_desc+'，主体有空间层次，边缘留安全距离，手机缩略图可读。\n成熟度：'+d['maturity']['label']+'；底栏（厦大蓝底白字）：寻找合作企业 · 欢迎洽谈。标注原理示意，不加未经证实的性能数字、认证、临床效果或校徽。该封面将作为视频片头展示并同时保留独立PNG与元数据。\n'
     (out/'cover-prompt.txt').write_text(prompt,encoding='utf-8')
     target=out/'cover.png'
     if cv.get('image'):
